@@ -27,8 +27,10 @@ class handler(server.Handler):
             if not u.path.startswith("/api/"):
                 return None, q                      # không phải API -> trả giao diện
             name = u.path.rstrip("/").split("/")[-1]
+        if name in ("", "index"):
+            return None, q                          # /, /api/index -> trả giao diện
         return "/api/" + name, q
-
+    
     def do_GET(self):
         path, q = self._route()
         if path is None:
