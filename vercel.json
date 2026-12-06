@@ -1,6 +1,11 @@
 {
+  "regions": ["sin1"],
   "functions": {
-    "api/index.py": { "includeFiles": "{lib/**,v6.onnx,index.html}", "maxDuration": 30 }
+    "api/index.py": {
+      "includeFiles": "{lib/**,v6.onnx,index.html}",
+      "maxDuration": 30,
+      "memory": 2048
+    }
   },
   "rewrites": [
     { "source": "/api/:route", "destination": "/api/index?route=:route" },
