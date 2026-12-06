@@ -1,0 +1,8 @@
+{
+  "functions": {
+    "api/index.py": { "includeFiles": "{lib/**,v6.onnx}", "maxDuration": 30 }
+  },
+  "rewrites": [
+    { "source": "/api/:route", "destination": "/api/index?route=:route" }
+  ]
+}

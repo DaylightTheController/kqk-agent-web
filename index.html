@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent cờ tàn KQKR / KQKQ — đấu thử & phân tích</title>
+<style>
+  :root {
+    --bg: #262421; --panel: #312e2b; --panel2: #3c3936; --text: #e8e6e3; --muted: #a7a4a0;
+    --light: #eeeed2; --dark: #769656; --sel: rgba(255, 255, 0, .45); --last: rgba(255, 255, 0, .25);
+    --agent: #3b8dd8; --tb: #3fae4a; --bad: #e05a4f; --mid: #e3b341; --good: #6fbf4a;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 15px/1.45 "Chess Sans", "Segoe UI", "Helvetica Neue", Helvetica, Arial, system-ui, sans-serif;
+         -webkit-font-smoothing: antialiased; }
+  header { padding: 10px 18px; background: #1f1d1b; display: flex; gap: 16px; align-items: baseline; flex-wrap: wrap; }
+  header h1 { margin: 0; font-size: 19px; font-weight: 800; letter-spacing: -.01em; }
+  header span { color: var(--muted); font-size: 13px; }
+  main { display: flex; gap: 18px; padding: 16px; flex-wrap: wrap; justify-content: center; }
+  .boardwrap { display: flex; gap: 8px; }
+  #evalbar { width: 30px; height: min(78vh, 640px); background: #403d39; border-radius: 4px; position: relative; overflow: hidden; }
+  #evalwhite { position: absolute; left: 0; right: 0; bottom: 0; background: #f0f0ec; transition: height .35s ease; }
+  #evaltext { position: absolute; left: 0; right: 0; font-size: 11.5px; font-weight: 800; text-align: center; z-index: 2; letter-spacing: -.02em; }
+  #boardbox { position: relative; width: min(78vh, 640px); height: min(78vh, 640px); }
+  #board { display: grid; grid-template: repeat(8, 1fr) / repeat(8, 1fr); width: 100%; height: 100%; border-radius: 4px; overflow: hidden; user-select: none; }
+  .sq { position: relative; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+  .sq.l { background: var(--light); } .sq.d { background: var(--dark); }
+  .sq.last::before, .sq.sel::before, .sq.check::before { content: ""; position: absolute; inset: 0; }
+  .sq.last::before { background: var(--last); } .sq.sel::before { background: var(--sel); }
+  .sq.check::before { background: radial-gradient(circle, rgba(255,0,0,.85) 0%, rgba(255,0,0,.3) 45%, transparent 70%); }
+  .sq .dot { position: absolute; width: 28%; height: 28%; border-radius: 50%; background: rgba(0,0,0,.22); z-index: 3; }
+  .sq .ring { position: absolute; inset: 4%; border-radius: 50%; border: 6px solid rgba(0,0,0,.22); z-index: 3; }
+  .pc { position: relative; z-index: 2; font-size: calc(min(78vh, 640px) / 8 * .78); line-height: 1; }
+  .pc.w { color: #fff; text-shadow: 0 0 2px #000, 0 0 2px #000, 0 1px 3px #000; }
+  .pc.b { color: #1b1b1b; text-shadow: 0 0 2px #fff8; }
+  .coord { position: absolute; font-size: 11px; font-weight: 700; z-index: 1; }
+  .coord.f { right: 4px; bottom: 2px; } .coord.r { left: 4px; top: 2px; }
+  .sq.l .coord { color: var(--dark); } .sq.d .coord { color: var(--light); }
+  #arrows { position: absolute; inset: 0; pointer-events: none; z-index: 4; }
+  #banner { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); background: rgba(20,20,20,.92); padding: 16px 24px;
+            border-radius: 8px; text-align: center; z-index: 6; display: none; min-width: 60%; }
+  #banner b { display: block; font-size: 20px; margin-bottom: 4px; }
+  aside { width: 380px; max-width: 100%; display: flex; flex-direction: column; gap: 12px; }
+  .card { background: var(--panel); border-radius: 8px; padding: 12px 14px; }
+  .card h2 { margin: 0 0 10px; font-size: 16px; font-weight: 800; color: #fff; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 6px 0; }
+  select, input[type=text], button { background: var(--panel2); color: var(--text); border: 1px solid #4a4744; border-radius: 6px; padding: 6px 9px; font: inherit; }
+  input[type=text] { flex: 1; min-width: 0; font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
+  button { cursor: pointer; } button:hover { background: #4a4744; }
+  button { font-weight: 600; }
+  button.primary { background: #81b64c; border-color: #81b64c; color: #fff; font-weight: 800; box-shadow: 0 3px 0 #45753c; }
+  button.primary:hover { background: #95c95f; }
+  button:disabled { opacity: .5; cursor: default; }
+  label.tog { display: flex; gap: 6px; align-items: center; cursor: pointer; }
+  .legend { display: inline-block; width: 22px; height: 4px; border-radius: 2px; vertical-align: middle; margin-right: 4px; }
+  .big { font-size: 26px; font-weight: 800; letter-spacing: -.02em; }
+  .muted { color: var(--muted); font-size: 12.5px; }
+  #moves { max-height: 260px; overflow: auto; display: grid; grid-template-columns: 34px 1fr 1fr; gap: 2px 6px; font-size: 14px; font-weight: 600; }
+  #moves .n { color: var(--muted); }
+  #moves .mv { padding: 2px 5px; border-radius: 4px; display: flex; justify-content: space-between; gap: 4px; }
+  #moves .mv.cur { background: #4a4744; }
+  .lab { font-size: 11px; font-weight: 700; } .lab.best { color: var(--good); } .lab.keep { color: var(--mid); } .lab.bad { color: var(--bad); }
+  .ms { color: var(--muted); font-size: 11px; }
+  #clock { height: 6px; background: #4a4744; border-radius: 3px; overflow: hidden; }
+  #clockfill { height: 100%; background: var(--mid); width: 0; transition: width .3s; }
+  table.stats { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  table.stats td, table.stats th { padding: 3px 4px; text-align: right; } table.stats th:first-child, table.stats td:first-child { text-align: left; }
+  #status { min-height: 20px; }
+  .err { color: var(--bad); }
+</style>
+</head>
+<body>
+<header>
+  <h1>♛ Agent cờ tàn KQKR / KQKQ</h1>
+  <span>Học tăng cường (Bellman) + alpha-beta · so sánh trực tiếp với tablebase Syzygy</span>
+  <span id="model" style="margin-left:auto"></span>
+</header>
+<main>
+  <div class="boardwrap">
+    <div id="evalbar" title="Đánh giá của agent (phần trắng = lợi thế Trắng)"><div id="evalwhite"></div><div id="evaltext"></div></div>
+    <div id="boardbox">
+      <div id="board"></div>
+      <svg id="arrows" viewBox="0 0 800 800">
+        <defs>
+          <marker id="h-agent" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="3.2" markerHeight="3.2" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="var(--agent)"/></marker>
+          <marker id="h-tb" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="3.2" markerHeight="3.2" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="var(--tb)"/></marker>
+        </defs>
+        <g id="arrowlayer"></g>
+      </svg>
+      <div id="banner"><b id="bannerTitle"></b><span id="bannerText"></span><div class="row" style="justify-content:center;margin-top:10px"><button class="primary" onclick="newGameFromUI()">Ván mới</button><button onclick="hideBanner()">Xem lại bàn cờ</button></div></div>
+    </div>
+  </div>
+
+  <aside>
+    <div class="card">
+      <h2>Ván đấu</h2>
+      <div class="row">
+        <select id="cfg"><option value="KQKR">KQKR (Hậu vs Xe)</option><option value="KQKQ">KQKQ (Hậu vs Hậu)</option><option value="KQK">KQK</option><option value="KRK">KRK</option></select>
+        <select id="side"><option value="w">Tôi cầm Trắng</option><option value="b">Tôi cầm Đen</option></select>
+        <select id="mode"><option value="play">Đấu với agent</option><option value="analysis">Phân tích (tự đi cả 2 bên)</option><option value="auto">Agent tự đấu với chính nó</option></select>
+      </div>
+      <div class="row"><input type="text" id="fen" placeholder="FEN thế xuất phát (để trống = thế ngẫu nhiên)"></div>
+      <div class="row">
+        <button class="primary" onclick="newGameFromUI()">Ván mới</button>
+        <button onclick="undo()">↶ Đi lại</button>
+        <button onclick="flip()">⇅ Lật bàn</button>
+        <button onclick="agentPlaysNow()" title="Agent đi thay bạn nước này">Agent đi thay</button>
+      </div>
+      <div id="status" class="muted"></div>
+    </div>
+
+    <div class="card">
+      <h2>Đánh giá thế hiện tại</h2>
+      <div class="row"><span class="big" id="evalBig">—</span><span id="evalDetail" class="muted"></span></div>
+      <div class="row"><span class="legend" style="background:var(--agent)"></span><b>Agent:</b>&nbsp;<span id="agentBest">—</span><span class="muted" id="agentMeta"></span></div>
+      <div class="row"><span class="legend" style="background:var(--tb)"></span><b>Tablebase:</b>&nbsp;<span id="tbBest">—</span></div>
+      <div class="muted" id="tbText"></div>
+      <div class="row" style="margin-top:8px">
+        <label class="tog"><input type="checkbox" id="showAgent" checked onchange="refreshAnalysis()"> Mũi tên agent</label>
+        <label class="tog"><input type="checkbox" id="showTB" checked onchange="refreshAnalysis()"> Mũi tên tablebase</label>
+        <label class="tog"><input type="checkbox" id="judgeOn" checked> Chấm từng nước</label>
+      </div>
+      <div class="muted" style="margin-top:6px">Luật 50 nước: <span id="clockText">0/50 nước</span></div>
+      <div id="clock"><div id="clockfill"></div></div>
+    </div>
+
+    <div class="card">
+      <h2>Các nước đã đi</h2>
+      <div id="moves"></div>
+      <div class="muted" style="margin-top:6px"><span class="lab best">✓ tốt nhất</span> · <span class="lab keep">● giữ kết quả (chậm hơn tối ưu)</span> · <span class="lab bad">✗ sai lầm (làm mất kết quả)</span> — chấm bằng tablebase</div>
+    </div>
+
+    <div class="card">
+      <h2>Thống kê theo tablebase</h2>
+      <table class="stats" id="stats"></table>
+    </div>
+  </aside>
+</main>
+
+<script>
+const GLYPH = { k: "♚", q: "♛", r: "♜", b: "♝", n: "♞", p: "♟" };
+const S = { startFen: null, moves: [], human: "w", mode: "play", flipped: false, sel: null, st: null,
+            labels: {}, agentMs: {}, busy: false, gen: 0, bannerHidden: false };
+
+async function api(path, body) {
+  const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
+  const j = await r.json();
+  if (!r.ok || j.error) throw new Error(j.error || r.statusText);
+  return j;
+}
+const $ = (id) => document.getElementById(id);
+const setStatus = (t, err) => { $("status").innerHTML = err ? `<span class="err">${t}</span>` : t; };
+const sqName = (f, r) => "abcdefgh"[f] + (r + 1);
+const isAgentTurn = () => S.st && !S.st.over && (S.mode === "auto" || (S.mode === "play" && S.st.turn !== S.human));
+
+// ---------------------------------------------------------------- vẽ bàn cờ
+function renderBoard() {
+  const st = S.st, board = $("board");
+  board.innerHTML = "";
+  const last = S.moves.length ? S.moves[S.moves.length - 1] : null;
+  const targets = S.sel ? st.legal.filter((u) => u.startsWith(S.sel)).map((u) => u.slice(2, 4)) : [];
+  let kingInCheck = null;
+  if (st.check) for (const [sq, p] of Object.entries(st.pieces)) if (p === (st.turn === "w" ? "K" : "k")) kingInCheck = sq;
+  for (let row = 0; row < 8; row++) for (let col = 0; col < 8; col++) {
+    const f = S.flipped ? 7 - col : col, r = S.flipped ? row : 7 - row, name = sqName(f, r);
+    const d = document.createElement("div");
+    d.className = "sq " + ((f + r) % 2 ? "l" : "d");
+    if (last && (last.slice(0, 2) === name || last.slice(2, 4) === name)) d.classList.add("last");
+    if (S.sel === name) d.classList.add("sel");
+    if (kingInCheck === name) d.classList.add("check");
+    const p = st.pieces[name];
+    if (p) { const s = document.createElement("span"); s.className = "pc " + (p === p.toUpperCase() ? "w" : "b"); s.textContent = GLYPH[p.toLowerCase()]; d.appendChild(s); }
+    if (targets.includes(name)) { const t = document.createElement("div"); t.className = p ? "ring" : "dot"; d.appendChild(t); }
+    if (row === 7) { const c = document.createElement("span"); c.className = "coord f"; c.textContent = "abcdefgh"[f]; d.appendChild(c); }
+    if (col === 0) { const c = document.createElement("span"); c.className = "coord r"; c.textContent = r + 1; d.appendChild(c); }
+    d.onclick = () => onSquare(name);
+    board.appendChild(d);
+  }
+}
+
+function center(sq) {
+  const f = "abcdefgh".indexOf(sq[0]), r = +sq[1] - 1;
+  return S.flipped ? [(7 - f) * 100 + 50, r * 100 + 50] : [f * 100 + 50, (7 - r) * 100 + 50];
+}
+function drawArrows(list) {
+  const g = $("arrowlayer"); g.innerHTML = "";
+  for (const a of list) {
+    if (!a.uci) continue;
+    const [x1, y1] = center(a.uci.slice(0, 2)), [x2, y2] = center(a.uci.slice(2, 4));
+    const dx = x2 - x1, dy = y2 - y1, L = Math.hypot(dx, dy), ux = dx / L, uy = dy / L;
+    const off = a.offset || 0;            // tách 2 mũi tên trùng nhau
+    const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
+    line.setAttribute("x1", x1 + ux * 18 - uy * off); line.setAttribute("y1", y1 + uy * 18 + ux * off);
+    line.setAttribute("x2", x2 - ux * 32 - uy * off); line.setAttribute("y2", y2 - uy * 32 + ux * off);
+    line.setAttribute("stroke", a.color); line.setAttribute("stroke-width", a.width || 16); line.setAttribute("stroke-linecap", "round");
+    line.setAttribute("opacity", ".82"); line.setAttribute("marker-end", `url(#${a.marker})`);
+    g.appendChild(line);
+  }
+}
+
+function renderMoves() {
+  const box = $("moves"); box.innerHTML = "";
+  const san = S.st.san, startBlack = S.startFen.split(" ")[1] === "b";
+  let num = +S.startFen.split(" ")[5] || 1, i = 0;
+  if (startBlack) { box.insertAdjacentHTML("beforeend", `<span class="n">${num}.</span><span class="mv">…</span>`); }
+  for (; i < san.length; i++) {
+    const whiteMove = startBlack ? i % 2 === 1 : i % 2 === 0;
+    if (whiteMove) box.insertAdjacentHTML("beforeend", `<span class="n">${num}.</span>`);
+    const lab = S.labels[i], ms = S.agentMs[i];
+    const labHtml = lab ? `<span class="lab ${lab.cls}" title="${lab.detail || ""}">${lab.icon}</span>` : "";
+    box.insertAdjacentHTML("beforeend", `<span class="mv ${i === san.length - 1 ? "cur" : ""}"><span>${san[i]} ${labHtml}</span>${ms != null ? `<span class="ms">🤖 ${Math.round(ms)}ms</span>` : ""}</span>`);
+    if (!whiteMove) num++;
+  }
+  box.scrollTop = box.scrollHeight;
+  renderStats();
+}
+
+function renderStats() {
+  const agg = { agent: { best: 0, keep: 0, bad: 0, n: 0, ms: [] }, human: { best: 0, keep: 0, bad: 0, n: 0 } };
+  for (const [i, lab] of Object.entries(S.labels)) {
+    const who = S.agentMs[i] != null ? agg.agent : agg.human;
+    who.n++; who[lab.cls]++;
+  }
+  for (const ms of Object.values(S.agentMs)) agg.agent.ms.push(ms);
+  const pct = (a, b) => (b ? Math.round((100 * a) / b) + "%" : "—");
+  const msAvg = agg.agent.ms.length ? Math.round(agg.agent.ms.reduce((a, b) => a + b, 0) / agg.agent.ms.length) + " ms" : "—";
+  $("stats").innerHTML = `<tr><th></th><th>nước</th><th>✓</th><th>●</th><th>✗</th></tr>
+    <tr><td>🤖 Agent</td><td>${agg.agent.n}</td><td>${pct(agg.agent.best, agg.agent.n)}</td><td>${pct(agg.agent.keep, agg.agent.n)}</td><td>${pct(agg.agent.bad, agg.agent.n)}</td></tr>
+    <tr><td>🧑 Bạn</td><td>${agg.human.n}</td><td>${pct(agg.human.best, agg.human.n)}</td><td>${pct(agg.human.keep, agg.human.n)}</td><td>${pct(agg.human.bad, agg.human.n)}</td></tr>
+    <tr><td colspan="5" class="muted" style="text-align:left">Thời gian nghĩ TB của agent: ${msAvg}</td></tr>`;
+}
+
+function renderInfo() {
+  const st = S.st;
+  $("clockText").textContent = `${Math.floor(st.halfmove / 2)}/50 nước không ăn quân` + (st.halfmove >= 60 ? " — sắp hòa theo luật 50 nước!" : "");
+  $("clockfill").style.width = Math.min(100, st.halfmove) + "%";
+  if (st.over) {
+    setStatus(`<b>${st.reason}</b> (${st.result})`);
+    if (!S.bannerHidden) { $("bannerTitle").textContent = st.reason; $("bannerText").textContent = "Kết quả: " + st.result; $("banner").style.display = "block"; }
+  } else {
+    $("banner").style.display = "none";
+    const who = st.turn === "w" ? "Trắng" : "Đen";
+    const extra = st.config ? ` · ${st.config}` : " · ⚠️ ngoài phạm vi đã train";
+    setStatus(isAgentTurn() ? `🤖 ${who} (agent) đang nghĩ…${extra}` : `Đến lượt ${who}${S.mode === "play" ? " (bạn)" : ""}${extra}`);
+  }
+}
+function hideBanner() { S.bannerHidden = true; $("banner").style.display = "none"; }
+
+function setEval(e) {
+  if (!e) return;
+  $("evalwhite").style.height = (100 * e.white_frac) + "%";
+  const t = $("evaltext"); t.textContent = e.bar_text || e.text;
+  const whiteAhead = e.white_frac >= 0.5;
+  t.style.color = whiteAhead ? "#222" : "#eee";
+  t.style.top = whiteAhead === !S.flipped ? "auto" : "4px"; t.style.bottom = whiteAhead === !S.flipped ? "4px" : "auto";
+  $("evalwhite").style.top = S.flipped ? "0" : "auto"; $("evalwhite").style.bottom = S.flipped ? "auto" : "0";
+  $("evalBig").textContent = e.text; $("evalDetail").textContent = e.detail || "";
+}
+
+// ---------------------------------------------------------------- vòng chính
+async function refresh() {
+  S.gen++;
+  S.st = await api("/api/state", { start_fen: S.startFen, moves: S.moves });
+  renderBoard(); renderMoves(); renderInfo();
+  drawArrows([]);
+  if (isAgentTurn()) { setTimeout(agentMove, S.mode === "auto" ? 350 : 60); return; }
+  refreshAnalysis();
+}
+
+async function refreshAnalysis() {
+  const gen = S.gen, st = S.st;
+  if (!st || st.over) { drawArrows([]); return; }
+  const arrows = [];
+  const body = { start_fen: S.startFen, moves: S.moves };
+  const pTB = $("showTB").checked ? api("/api/tablebase", body).catch((e) => ({ error: e.message })) : Promise.resolve(null);
+  const pAg = api("/api/analyze", body).catch((e) => ({ error: e.message }));
+  const [tb, an] = await Promise.all([pTB, pAg]);
+  if (gen !== S.gen) return;                                       // thế cờ đã đổi trong lúc chờ
+  if (an && !an.error) {
+    setEval(an);
+    $("agentBest").textContent = an.san || "—";
+    $("agentMeta").textContent = an.best ? `  (độ sâu ${an.depth}, ${Math.round(an.ms)} ms${an.mode === "fallback" ? ", dự phòng" : ""})` : "";
+    if ($("showAgent").checked && an.best) arrows.push({ uci: an.best, color: "var(--agent)", marker: "h-agent", width: 10, top: true });
+  } else { $("agentBest").textContent = "—"; $("agentMeta").textContent = an ? " (lỗi: " + an.error + ")" : ""; }
+  if (tb && !tb.error) {
+    $("tbBest").textContent = (tb.best_san || "—") + (tb.best_note ? `  (${tb.best_note})` : "");
+    $("tbText").textContent = tb.text;
+    if (tb.best) arrows.push({ uci: tb.best, color: "var(--tb)", marker: "h-tb", width: 20 });
+  } else if ($("showTB").checked) { $("tbBest").textContent = "—"; $("tbText").textContent = tb ? "Không lấy được tablebase: " + tb.error : ""; }
+  else { $("tbBest").textContent = "(đang tắt)"; $("tbText").textContent = ""; }
+  arrows.sort((a, b) => (a.top ? 1 : 0) - (b.top ? 1 : 0));        // agent vẽ sau cùng → nằm trên
+  drawArrows(arrows);
+}
+
+async function judge(movesBefore, uci, ply) {
+  if (!$("judgeOn").checked) return;
+  try {
+    const j = await api("/api/judge", { start_fen: S.startFen, moves: movesBefore, uci });
+    const map = { "tốt nhất": ["best", "✓"], "giữ kết quả": ["keep", "●"], "sai": ["bad", "✗"] };
+    if (map[j.label]) { S.labels[ply] = { cls: map[j.label][0], icon: map[j.label][1], detail: j.detail }; renderMoves(); }
+  } catch (e) { /* không có mạng: bỏ qua */ }
+}
+
+async function play(uci, agentMs) {
+  const before = S.moves.slice(), ply = before.length;
+  S.moves.push(uci); S.sel = null;
+  if (agentMs != null) S.agentMs[ply] = agentMs;
+  judge(before, uci, ply);
+  await refresh();
+}
+
+async function agentMove() {
+  if (S.busy || !isAgentTurn()) return;
+  S.busy = true;
+  const gen = S.gen;
+  try {
+    const r = await api("/api/agent_move", { start_fen: S.startFen, moves: S.moves });
+    if (gen !== S.gen) return;
+    setEval(r);
+    S.busy = false;
+    await play(r.uci, r.ms);
+  } catch (e) { setStatus("Lỗi agent: " + e.message, true); }
+  finally { S.busy = false; }
+}
+
+async function agentPlaysNow() {
+  if (!S.st || S.st.over || S.busy) return;
+  S.busy = true;
+  try {
+    const r = await api("/api/agent_move", { start_fen: S.startFen, moves: S.moves });
+    S.busy = false; await play(r.uci, r.ms);
+  } catch (e) { setStatus("Lỗi agent: " + e.message, true); } finally { S.busy = false; }
+}
+
+function onSquare(name) {
+  const st = S.st;
+  if (!st || st.over || S.busy || isAgentTurn()) return;
+  if (S.sel) {
+    const uci = st.legal.find((u) => u.startsWith(S.sel) && u.slice(2, 4) === name);
+    if (uci) { play(uci); return; }
+  }
+  const p = st.pieces[name];
+  const mine = p && ((p === p.toUpperCase()) === (st.turn === "w"));
+  S.sel = mine ? (S.sel === name ? null : name) : null;
+  renderBoard();
+}
+
+function undo() {
+  if (S.busy || !S.moves.length) return;
+  const drop = () => { const i = S.moves.length - 1; S.moves.pop(); delete S.labels[i]; delete S.agentMs[i]; };
+  drop();
+  if (S.mode === "play" && S.moves.length) {          // lùi tới lượt của mình
+    const startTurn = S.startFen.split(" ")[1];
+    const turnNow = (S.moves.length % 2 === 0) ? startTurn : (startTurn === "w" ? "b" : "w");
+    if (turnNow !== S.human) drop();
+  }
+  S.bannerHidden = false; refresh();
+}
+function flip() { S.flipped = !S.flipped; renderBoard(); refreshAnalysis(); }
+
+async function newGameFromUI() {
+  S.human = $("side").value; S.mode = $("mode").value;
+  let fen = $("fen").value.trim();
+  try {
+    if (!fen) fen = (await api("/api/random", { config: $("cfg").value, turn: "w" })).fen;
+    S.startFen = fen; S.moves = []; S.labels = {}; S.agentMs = {}; S.sel = null; S.bannerHidden = false;
+    S.flipped = S.mode === "play" && S.human === "b";
+    await refresh();
+  } catch (e) { setStatus("FEN không hợp lệ: " + e.message, true); }
+}
+
+(async () => {
+  try { const i = await api("/api/info"); $("model").textContent = `mô hình: ${i.weights} · thời gian/nước: ` + Object.entries(i.time_by_config).map(([k, v]) => `${k} ${v}s`).join(", "); } catch (e) {}
+  newGameFromUI();
+})();
+</script>
+</body>
+</html>
