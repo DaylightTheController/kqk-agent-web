@@ -4,7 +4,7 @@ agent.py — Agent cờ tàn KQKR / KQKQ của nhóm (chạy độc lập, khôn
 Cần: python-chess, numpy + MỘT trong hai:
   - onnxruntime  (khuyên dùng khi triển khai) với file mô hình .onnx  (xuất bằng export_model.py)
   - torch        với file .pt gốc từ notebook
-Trọng số: v6.onnx / v6_best.pt ... đặt cạnh file này hoặc chỉ đường dẫn.
+Trọng số: v6h2.onnx (bản nộp) / v6h.onnx / v6.onnx ... đặt cạnh file này hoặc chỉ đường dẫn.
 
 Cách dùng
 ---------
@@ -542,7 +542,7 @@ class Agent:
                  hm_boost=40, boost=5.0, time_by_config=None, device=None, threads=None, warmup=True):
         here = os.path.dirname(os.path.abspath(__file__))
         if weights is None:
-            for name in ("v6.onnx", "v6_best.pt", "v8b_best.pt", "v5c_best.pt"):
+            for name in ("v6h2.onnx", "v6h.onnx", "v6.onnx", "v6h2_best.pt", "v6h_best.pt", "v6_best.pt"):
                 if os.path.exists(os.path.join(here, name)):
                     weights = os.path.join(here, name)
                     break
