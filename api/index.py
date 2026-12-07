@@ -13,8 +13,8 @@ sys.path.insert(0, os.path.join(ROOT, "lib"))
 import server  # noqa: E402
 from agent import Agent  # noqa: E402
 
-server.AGENT = Agent(os.path.join(ROOT, "v6.onnx"))
-server.AGENT_WEIGHTS = "v6.onnx"
+server.AGENT = Agent(os.path.join(ROOT, "v6h.onnx"))
+server.AGENT_WEIGHTS = "v6h.onnx"
 INDEX_HTML = os.path.join(ROOT, "index.html")
 
 

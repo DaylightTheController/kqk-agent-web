@@ -2,7 +2,7 @@
   "regions": ["sin1"],
   "functions": {
     "api/index.py": {
-      "includeFiles": "{lib/**,v6.onnx,index.html}",
+      "includeFiles": "{lib/**,v6h.onnx,index.html}",
       "maxDuration": 30,
       "memory": 2048
     }
