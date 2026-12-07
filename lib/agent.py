@@ -221,11 +221,15 @@ def _from_tt(v, ply):
 
 
 class AdaptiveEngine:
-    def __init__(self, predict, encode=board_to_tensor, max_cache=2_000_000, check_ext_ply=16):
+    def __init__(self, predict, encode=board_to_tensor, max_cache=2_000_000, check_ext_ply=16,
+                 leaf_check_ext=False, leaf_ext_ply=8):
         self.predict, self.encode = predict, encode
         self.cache, self.tt = {}, {}
         self.max_cache = max_cache
         self.check_ext_ply = check_ext_ply
+        # (Thử nghiệm, mặc định TẮT) Ở tầng lá, nước CHIẾU được đi thêm 1 bước thay vì để mạng đoán.
+        # Đo với Stockfish độ sâu 10 trên CPU chậm: không giúp — tốn thời gian làm tìm kiếm nông đi 1 tầng.
+        self.leaf_check_ext, self.leaf_ext_ply = leaf_check_ext, leaf_ext_ply
         self.deadline = None
         self.nodes = 0
 
@@ -287,6 +291,12 @@ class AdaptiveEngine:
         moves = list(b.legal_moves)
         scores = self.child_scores(b, moves, ply)
         if depth <= 1:
+            if self.leaf_check_ext and ply < self.leaf_ext_ply:
+                for j, m in enumerate(moves):
+                    if b.gives_check(m):
+                        b.push(m)
+                        scores[j] = -self._negamax(b, 0, -INF, INF, ply + 1)
+                        b.pop()
             i = max(range(len(moves)), key=lambda j: scores[j])
             self.tt[key] = (1, _to_tt(scores[i], ply), EXACT, moves[i])
             return scores[i]
@@ -534,12 +544,13 @@ def describe_score(score, turn, gamma=0.95):
 
 # ============================ Agent ============================
 class Agent:
-    # Trần thời gian mỗi nước theo tàn cuộc (giây). KQKQ đã đúng lý thuyết ở 0,1 s -> để nhanh cho trận đấu;
-    # KQKR cần nghĩ kỹ hơn để kịp thắng trước luật 50 nước.
-    DEFAULT_TIME = {"KQKQ": 0.15, "KQKR": 0.3, "KQK": 0.15, "KRK": 0.15}
+    # Trần thời gian mỗi nước theo tàn cuộc (giây). KQKQ đã đúng lý thuyết ở 0,1 s -> để nhanh cho trận đấu.
+    # KQKR: 1,0 s — đo với Stockfish độ sâu 10 trên CPU chậm: 0,3 s thắng ~83% thế thắng, 1,0 s thắng 20/20.
+    DEFAULT_TIME = {"KQKQ": 0.15, "KQKR": 1.0, "KQK": 0.15, "KRK": 0.15}
 
     def __init__(self, weights=None, max_time=None, min_depth=3, stable_iters=2, margin=0.03,
-                 hm_boost=40, boost=5.0, time_by_config=None, device=None, threads=None, warmup=True):
+                 hm_boost=40, boost=5.0, time_by_config=None, device=None, threads=None, warmup=True,
+                 leaf_check_ext=False):
         here = os.path.dirname(os.path.abspath(__file__))
         if weights is None:
             for name in ("v6h2.onnx", "v6h.onnx", "v6.onnx", "v6h2_best.pt", "v6h_best.pt", "v6_best.pt"):
@@ -560,7 +571,8 @@ class Agent:
             self.time_by_config = {k: max_time for k in self.time_by_config}
         self.kw = dict(max_time=max(self.time_by_config.values()), min_depth=min_depth,
                        stable_iters=stable_iters, margin=margin, hm_boost=hm_boost, boost=boost)
-        self.engine = AdaptiveEngine(self._predict, encode17 if self.net.in_ch == 17 else board_to_tensor)
+        self.engine = AdaptiveEngine(self._predict, encode17 if self.net.in_ch == 17 else board_to_tensor,
+                                     leaf_check_ext=leaf_check_ext)
         self.board = None            # ván hiện tại (có lịch sử) — ghép từ các FEN/nước nhận được
         self.last_info = {}
         if warmup:
